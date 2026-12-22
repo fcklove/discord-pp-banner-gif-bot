@@ -29,10 +29,16 @@ const INTEGRATION_TYPES = [
 
 function addProfileOptions(builder, label) {
   return builder
+    .addUserOption((opt) =>
+      opt
+        .setName("kullanici")
+        .setDescription(`@etiket ile seç (boşsa ID veya kendi ${label})`)
+        .setRequired(false)
+    )
     .addStringOption((opt) =>
       opt
         .setName("kullanici_id")
-        .setDescription(`Discord kullanıcı ID'si (boşsa kendi ${label})`)
+        .setDescription(`Discord kullanıcı ID'si veya <@ID> (boşsa kendi ${label})`)
         .setRequired(false)
     )
     .addStringOption((opt) =>
@@ -54,13 +60,13 @@ const commands = [
   addProfileOptions(
     new SlashCommandBuilder()
       .setName("pp")
-      .setDescription("Kullanıcı ID ile profil fotoğrafını getirir"),
+      .setDescription("Kullanıcı veya ID ile profil fotoğrafını getirir"),
     "profilin"
   ),
   addProfileOptions(
     new SlashCommandBuilder()
       .setName("banner")
-      .setDescription("Kullanıcı ID ile profil banner'ını getirir"),
+      .setDescription("Kullanıcı veya ID ile profil banner'ını getirir"),
     "banner'ın"
   ),
   new SlashCommandBuilder()
@@ -100,6 +106,20 @@ function sanitizeFileName(name) {
   );
 }
 
+function resolveTargetUserId(interaction) {
+  const pickedUser = interaction.options.getUser("kullanici");
+  if (pickedUser?.id) return pickedUser.id;
+
+  const rawId = interaction.options.getString("kullanici_id")?.trim();
+  if (!rawId) return interaction.user.id;
+
+  const mentionMatch = rawId.match(/^<@!?(\d{17,20})>$/);
+  if (mentionMatch) return mentionMatch[1];
+
+  const digitsMatch = rawId.match(/^(\d{17,20})$/);
+  return digitsMatch ? digitsMatch[1] : null;
+}
+
 async function fetchMemberIfAvailable(interaction, userId) {
   if (!interaction.guild) return null;
   try {
@@ -113,11 +133,15 @@ client.on("interactionCreate", async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
   if (interaction.commandName === "pp") {
-    const userId =
-      interaction.options.getString("kullanici_id")?.trim() ||
-      interaction.user.id;
-    const source = interaction.options.getString("kaynak") ?? "auto";
+    const userId = resolveTargetUserId(interaction);
+    if (!userId) {
+      return interaction.reply({
+        content: "Geçerli bir kullanıcı seç veya 17-20 haneli kullanıcı ID'si gir.",
+        ephemeral: true,
+      });
+    }
 
+    const source = interaction.options.getString("kaynak") ?? "auto";
     await interaction.deferReply();
 
     try {
@@ -152,11 +176,15 @@ client.on("interactionCreate", async (interaction) => {
   }
 
   if (interaction.commandName === "banner") {
-    const userId =
-      interaction.options.getString("kullanici_id")?.trim() ||
-      interaction.user.id;
-    const source = interaction.options.getString("kaynak") ?? "auto";
+    const userId = resolveTargetUserId(interaction);
+    if (!userId) {
+      return interaction.reply({
+        content: "Geçerli bir kullanıcı seç veya 17-20 haneli kullanıcı ID'si gir.",
+        ephemeral: true,
+      });
+    }
 
+    const source = interaction.options.getString("kaynak") ?? "auto";
     await interaction.deferReply();
 
     try {
