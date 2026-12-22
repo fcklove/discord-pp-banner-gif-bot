@@ -12,6 +12,7 @@ import http from "node:http";
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
+const EMBED_COLOR = 0xffffff;
 
 function addProfileOptions(builder, label) {
   return builder
@@ -127,9 +128,8 @@ client.on("interactionCreate", async (interaction) => {
 
       const embed = new EmbedBuilder()
         .setTitle(`${user.tag} — ${label}`)
-        .setDescription(`[PNG Bağlantısı](${avatarUrl})`)
         .setImage(avatarUrl)
-        .setColor(member?.displayColor || user.accentColor || 0x5865f2);
+        .setColor(EMBED_COLOR);
 
       await interaction.editReply({ embeds: [embed] });
     } catch {
@@ -176,9 +176,8 @@ client.on("interactionCreate", async (interaction) => {
 
       const embed = new EmbedBuilder()
         .setTitle(`${user.tag} — ${label}`)
-        .setDescription(`[PNG Bağlantısı](${bannerUrl})`)
         .setImage(bannerUrl)
-        .setColor(member?.displayColor || user.accentColor || 0x5865f2);
+        .setColor(EMBED_COLOR);
 
       await interaction.editReply({ embeds: [embed] });
     } catch {
