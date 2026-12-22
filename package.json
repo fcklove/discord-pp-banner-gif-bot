@@ -1,0 +1,12 @@
+{
+  "name": "discord-pp-banner-gif-bot",
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "sharp": "^0.33.5"
+  }
+}
