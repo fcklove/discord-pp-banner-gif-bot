@@ -6,6 +6,8 @@ import {
   SlashCommandBuilder,
   EmbedBuilder,
   AttachmentBuilder,
+  InteractionContextType,
+  ApplicationIntegrationType,
 } from "discord.js";
 import sharp from "sharp";
 import http from "node:http";
@@ -13,6 +15,17 @@ import http from "node:http";
 const TOKEN = process.env.DISCORD_TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
 const EMBED_COLOR = 0xffffff;
+
+const CONTEXTS = [
+  InteractionContextType.Guild,
+  InteractionContextType.BotDM,
+  InteractionContextType.PrivateChannel,
+];
+
+const INTEGRATION_TYPES = [
+  ApplicationIntegrationType.GuildInstall,
+  ApplicationIntegrationType.UserInstall,
+];
 
 function addProfileOptions(builder, label) {
   return builder
@@ -32,7 +45,9 @@ function addProfileOptions(builder, label) {
           { name: "Sunucu içi profil", value: "guild" },
           { name: "Genel profil", value: "global" }
         )
-    );
+    )
+    .setContexts(CONTEXTS)
+    .setIntegrationTypes(INTEGRATION_TYPES);
 }
 
 const commands = [
@@ -62,7 +77,9 @@ const commands = [
         .setName("dosya_adi")
         .setDescription("GIF dosya adı (uzantısız, örn: ozel_gif)")
         .setRequired(true)
-    ),
+    )
+    .setContexts(CONTEXTS)
+    .setIntegrationTypes(INTEGRATION_TYPES),
 ].map((c) => c.toJSON());
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -70,7 +87,7 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.once("clientReady", async () => {
   const rest = new REST({ version: "10" }).setToken(TOKEN);
   await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
-  console.log(`${client.user.tag} aktif; sunucu içi destekli komutlar yüklendi.`);
+  console.log(`${client.user.tag} aktif; DM ve sunucu içi komutlar yüklendi.`);
 });
 
 function sanitizeFileName(name) {
