@@ -8,6 +8,7 @@ import {
   AttachmentBuilder,
 } from "discord.js";
 import sharp from "sharp";
+import http from "node:http";
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
@@ -221,3 +222,14 @@ client.on("interactionCreate", async (interaction) => {
 });
 
 client.login(TOKEN);
+
+const PORT = process.env.PORT || 3000;
+
+http
+  .createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Bot aktif");
+  })
+  .listen(PORT, () => {
+    console.log(`HTTP sunucusu ${PORT} portunda çalışıyor.`);
+  });
