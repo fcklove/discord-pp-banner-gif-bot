@@ -111,7 +111,6 @@ client.on("interactionCreate", async (interaction) => {
       const guildUrl = member?.avatarURL({ size: 1024, extension: "png" }) ?? null;
 
       let avatarUrl = globalUrl;
-      let label = "Genel Profil Fotoğrafı";
 
       if (source === "guild") {
         if (!guildUrl) {
@@ -120,14 +119,12 @@ client.on("interactionCreate", async (interaction) => {
           );
         }
         avatarUrl = guildUrl;
-        label = "Sunucu İçi Profil Fotoğrafı";
       } else if (source === "auto" && guildUrl) {
         avatarUrl = guildUrl;
-        label = "Sunucu İçi Profil Fotoğrafı";
       }
 
       const embed = new EmbedBuilder()
-        .setTitle(`${user.tag} — ${label}`)
+        .setTitle(`${user.tag} — ID:${user.id}`)
         .setImage(avatarUrl)
         .setColor(EMBED_COLOR);
 
@@ -153,7 +150,6 @@ client.on("interactionCreate", async (interaction) => {
       const guildBanner = member?.bannerURL({ size: 1024, extension: "png" }) ?? null;
 
       let bannerUrl = globalBanner;
-      let label = "Genel Banner";
 
       if (source === "guild") {
         if (!guildBanner) {
@@ -162,10 +158,8 @@ client.on("interactionCreate", async (interaction) => {
           );
         }
         bannerUrl = guildBanner;
-        label = "Sunucu İçi Banner";
       } else if (source === "auto" && guildBanner) {
         bannerUrl = guildBanner;
-        label = "Sunucu İçi Banner";
       }
 
       if (!bannerUrl) {
@@ -175,7 +169,7 @@ client.on("interactionCreate", async (interaction) => {
       }
 
       const embed = new EmbedBuilder()
-        .setTitle(`${user.tag} — ${label}`)
+        .setTitle(`${user.tag} — ID:${user.id}`)
         .setImage(bannerUrl)
         .setColor(EMBED_COLOR);
 
