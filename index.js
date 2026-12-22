@@ -1,0 +1,223 @@
+import {
+  Client,
+  GatewayIntentBits,
+  REST,
+  Routes,
+  SlashCommandBuilder,
+  EmbedBuilder,
+  AttachmentBuilder,
+} from "discord.js";
+import sharp from "sharp";
+
+const TOKEN = process.env.DISCORD_TOKEN;
+const CLIENT_ID = process.env.CLIENT_ID;
+
+function addProfileOptions(builder, label) {
+  return builder
+    .addStringOption((opt) =>
+      opt
+        .setName("kullanici_id")
+        .setDescription(`Discord kullanıcı ID'si (boşsa kendi ${label})`)
+        .setRequired(false)
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName("kaynak")
+        .setDescription("Öncelikli görsel kaynağı")
+        .setRequired(false)
+        .addChoices(
+          { name: "Otomatik (Sunucu varsa sunucu, yoksa genel)", value: "auto" },
+          { name: "Sunucu içi profil", value: "guild" },
+          { name: "Genel profil", value: "global" }
+        )
+    );
+}
+
+const commands = [
+  addProfileOptions(
+    new SlashCommandBuilder()
+      .setName("pp")
+      .setDescription("Kullanıcı ID ile profil fotoğrafını getirir"),
+    "profilin"
+  ),
+  addProfileOptions(
+    new SlashCommandBuilder()
+      .setName("banner")
+      .setDescription("Kullanıcı ID ile profil banner'ını getirir"),
+    "banner'ın"
+  ),
+  new SlashCommandBuilder()
+    .setName("gif")
+    .setDescription("Seçilen görseli GIF'e çevirip istediğin isimle gönderir")
+    .addAttachmentOption((opt) =>
+      opt
+        .setName("gorsel")
+        .setDescription("GIF'e dönüştürülecek görsel")
+        .setRequired(true)
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName("dosya_adi")
+        .setDescription("GIF dosya adı (uzantısız, örn: ozel_gif)")
+        .setRequired(true)
+    ),
+].map((c) => c.toJSON());
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+client.once("clientReady", async () => {
+  const rest = new REST({ version: "10" }).setToken(TOKEN);
+  await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
+  console.log(`${client.user.tag} aktif; sunucu içi destekli komutlar yüklendi.`);
+});
+
+function sanitizeFileName(name) {
+  return (
+    name
+      .trim()
+      .replace(/\.gif$/i, "")
+      .replace(/[^a-zA-Z0-9_-]/g, "_")
+      .slice(0, 64) || "cikti"
+  );
+}
+
+async function fetchMemberIfAvailable(interaction, userId) {
+  if (!interaction.guild) return null;
+  try {
+    return await interaction.guild.members.fetch(userId);
+  } catch {
+    return null;
+  }
+}
+
+client.on("interactionCreate", async (interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+
+  if (interaction.commandName === "pp") {
+    const userId =
+      interaction.options.getString("kullanici_id")?.trim() ||
+      interaction.user.id;
+    const source = interaction.options.getString("kaynak") ?? "auto";
+
+    await interaction.deferReply();
+
+    try {
+      const user = await client.users.fetch(userId, { force: true });
+      const member = await fetchMemberIfAvailable(interaction, userId);
+
+      const globalUrl = user.displayAvatarURL({ size: 1024, extension: "png" });
+      const guildUrl = member?.avatarURL({ size: 1024, extension: "png" }) ?? null;
+
+      let avatarUrl = globalUrl;
+      let label = "Genel Profil Fotoğrafı";
+
+      if (source === "guild") {
+        if (!guildUrl) {
+          return interaction.editReply(
+            `**${user.tag}** kullanıcısının bu sunucuda özel profil fotoğrafı yok.`
+          );
+        }
+        avatarUrl = guildUrl;
+        label = "Sunucu İçi Profil Fotoğrafı";
+      } else if (source === "auto" && guildUrl) {
+        avatarUrl = guildUrl;
+        label = "Sunucu İçi Profil Fotoğrafı";
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle(`${user.tag} — ${label}`)
+        .setDescription(`[PNG Bağlantısı](${avatarUrl})`)
+        .setImage(avatarUrl)
+        .setColor(member?.displayColor || user.accentColor || 0x5865f2);
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch {
+      await interaction.editReply("Kullanıcı bulunamadı veya ID geçersiz.");
+    }
+  }
+
+  if (interaction.commandName === "banner") {
+    const userId =
+      interaction.options.getString("kullanici_id")?.trim() ||
+      interaction.user.id;
+    const source = interaction.options.getString("kaynak") ?? "auto";
+
+    await interaction.deferReply();
+
+    try {
+      const user = await client.users.fetch(userId, { force: true });
+      const member = await fetchMemberIfAvailable(interaction, userId);
+
+      const globalBanner = user.bannerURL({ size: 1024, extension: "png" });
+      const guildBanner = member?.bannerURL({ size: 1024, extension: "png" }) ?? null;
+
+      let bannerUrl = globalBanner;
+      let label = "Genel Banner";
+
+      if (source === "guild") {
+        if (!guildBanner) {
+          return interaction.editReply(
+            `**${user.tag}** kullanıcısının bu sunucuda özel banner'ı yok.`
+          );
+        }
+        bannerUrl = guildBanner;
+        label = "Sunucu İçi Banner";
+      } else if (source === "auto" && guildBanner) {
+        bannerUrl = guildBanner;
+        label = "Sunucu İçi Banner";
+      }
+
+      if (!bannerUrl) {
+        return interaction.editReply(
+          `**${user.tag}** kullanıcısının banner'ı bulunmuyor.`
+        );
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle(`${user.tag} — ${label}`)
+        .setDescription(`[PNG Bağlantısı](${bannerUrl})`)
+        .setImage(bannerUrl)
+        .setColor(member?.displayColor || user.accentColor || 0x5865f2);
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch {
+      await interaction.editReply("Kullanıcı bulunamadı veya ID geçersiz.");
+    }
+  }
+
+  if (interaction.commandName === "gif") {
+    const attachment = interaction.options.getAttachment("gorsel", true);
+    const rawName = interaction.options.getString("dosya_adi", true);
+
+    if (!attachment.contentType?.startsWith("image/")) {
+      return interaction.reply({
+        content: "Lütfen geçerli bir görsel dosyası seç.",
+        ephemeral: true,
+      });
+    }
+
+    await interaction.deferReply();
+
+    try {
+      const res = await fetch(attachment.url);
+      if (!res.ok) throw new Error("Görsel indirilemedi");
+      const inputBuffer = Buffer.from(await res.arrayBuffer());
+
+      const gifBuffer = await sharp(inputBuffer, { animated: true })
+        .gif({ loop: 0 })
+        .toBuffer();
+
+      const fileName = `${sanitizeFileName(rawName)}.gif`;
+      const file = new AttachmentBuilder(gifBuffer, { name: fileName });
+
+      await interaction.editReply({
+        content: `Hazır: \`${fileName}\``,
+        files: [file],
+      });
+    } catch {
+      await interaction.editReply("Görsel GIF formatına çevrilirken hata oluştu.");
+    }
+  }
+});
+
+client.login(TOKEN);
