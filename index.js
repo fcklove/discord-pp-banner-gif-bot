@@ -19,6 +19,7 @@ import {
   getUserAvatarHistory,
   renderAvatarHistoryCard,
 } from "./avatar-history.js";
+import { renderProfileCard } from "./profile-card.js";
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
@@ -97,6 +98,23 @@ const commands = [
   new SlashCommandBuilder()
     .setName("avatar-history")
     .setDescription("Kullanıcının avatar geçmişi kartını gösterir")
+    .addUserOption((opt) =>
+      opt
+        .setName("kullanici")
+        .setDescription("@etiket ile seç (boşsa kendin)")
+        .setRequired(false)
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName("kullanici_id")
+        .setDescription("Alternatif: kullanıcı ID veya <@ID>")
+        .setRequired(false)
+    )
+    .setContexts(CONTEXTS)
+    .setIntegrationTypes(INTEGRATION_TYPES),
+  new SlashCommandBuilder()
+    .setName("profile-card")
+    .setDescription("Kullanıcının profil vitrini kartını PNG olarak oluşturur")
     .addUserOption((opt) =>
       opt
         .setName("kullanici")
@@ -367,6 +385,30 @@ client.on("interactionCreate", async (interaction) => {
       await interaction.editReply(payload);
     } catch {
       await interaction.editReply("Kullanıcı bulunamadı.");
+    }
+  }
+
+  if (interaction.commandName === "profile-card") {
+    const userId = resolveTargetUserId(interaction);
+    if (!userId) {
+      return interaction.reply({
+        content: "Geçerli bir kullanıcı seç veya 17-20 haneli kullanıcı ID'si gir.",
+        ephemeral: true,
+      });
+    }
+
+    await interaction.deferReply();
+
+    try {
+      const user = await client.users.fetch(userId, { force: true });
+      const member = await fetchMemberIfAvailable(interaction, userId);
+      const buffer = await renderProfileCard({ user, member });
+
+      await interaction.editReply({
+        files: [new AttachmentBuilder(buffer, { name: `profile-${user.id}.png` })],
+      });
+    } catch {
+      await interaction.editReply("Profil kartı oluşturulurken hata oluştu.");
     }
   }
 });
