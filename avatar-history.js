@@ -1,4 +1,5 @@
 import { Canvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
+import { MongoClient } from "mongodb";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -8,37 +9,50 @@ if (fs.existsSync(fontPath)) {
 }
 const FONT = fs.existsSync(fontPath) ? "HistoryFont" : "sans-serif";
 
-const STORE_PATH = path.resolve("avatar-history.json");
+const MONGO_URI = process.env.MONGO_URI;
+let clientPromise = null;
+let collectionCache = null;
 
-export function loadHistoryStore() {
-  try {
-    if (!fs.existsSync(STORE_PATH)) return {};
-    return JSON.parse(fs.readFileSync(STORE_PATH, "utf8"));
-  } catch {
-    return {};
+async function getCollection() {
+  if (collectionCache) return collectionCache;
+  if (!MONGO_URI) return null;
+
+  if (!clientPromise) {
+    const client = new MongoClient(MONGO_URI);
+    clientPromise = client.connect();
   }
+
+  const client = await clientPromise;
+  const db = client.db();
+  collectionCache = db.collection("avatar_history");
+  await collectionCache.createIndex({ userId: 1 }, { unique: true });
+  return collectionCache;
 }
 
-export function saveHistoryStore(store) {
-  fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2), "utf8");
-}
-
-export function recordAvatarChange(userId, avatarUrl, timestamp = Date.now()) {
+export async function recordAvatarChange(userId, avatarUrl, timestamp = Date.now()) {
   if (!userId || !avatarUrl) return;
-  const store = loadHistoryStore();
-  const list = Array.isArray(store[userId]) ? store[userId] : [];
+  const col = await getCollection();
+  if (!col) return;
 
-  const last = list[0];
-  if (last && last.url === avatarUrl) return;
+  const doc = await col.findOne({ userId });
+  const list = Array.isArray(doc?.entries) ? doc.entries : [];
 
-  list.unshift({ url: avatarUrl, at: timestamp });
-  store[userId] = list.slice(0, 10);
-  saveHistoryStore(store);
+  if (list[0]?.url === avatarUrl) return;
+
+  const nextEntries = [{ url: avatarUrl, at: timestamp }, ...list].slice(0, 10);
+  await col.updateOne(
+    { userId },
+    { $set: { userId, entries: nextEntries } },
+    { upsert: true }
+  );
 }
 
-export function getUserAvatarHistory(userId) {
-  const store = loadHistoryStore();
-  return Array.isArray(store[userId]) ? store[userId] : [];
+export async function getUserAvatarHistory(userId) {
+  const col = await getCollection();
+  if (!col) return [];
+
+  const doc = await col.findOne({ userId });
+  return Array.isArray(doc?.entries) ? doc.entries : [];
 }
 
 export function formatRelativeTr(ms) {
