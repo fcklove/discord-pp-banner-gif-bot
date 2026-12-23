@@ -315,4 +315,4 @@ client.on("interactionCreate", async (interaction) => {
 
       await interaction.editReply({ embeds: [embed] });
     } catch {
-      await interaction.editReply("Kullanıcı bulunamadı veya ID geç
+      await interaction.editReply("Kullanıcı bulunamadı veya ID geçersiz.");
