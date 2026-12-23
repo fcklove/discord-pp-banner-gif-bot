@@ -113,7 +113,9 @@ const commands = [
     .setIntegrationTypes(INTEGRATION_TYPES),
 ].map((c) => c.toJSON());
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+});
 
 client.once("clientReady", async () => {
   const rest = new REST({ version: "10" }).setToken(TOKEN);
@@ -291,4 +293,26 @@ client.on("interactionCreate", async (interaction) => {
 
       if (source === "guild") {
         if (!guildBanner) {
-          
+          return interaction.editReply(
+            `**${user.tag}** kullanıcısının bu sunucuda özel banner'ı yok.`
+          );
+        }
+        bannerUrl = guildBanner;
+      } else if (source === "auto" && guildBanner) {
+        bannerUrl = guildBanner;
+      }
+
+      if (!bannerUrl) {
+        return interaction.editReply(
+          `**${user.tag}** kullanıcısının banner'ı bulunmuyor.`
+        );
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle(`${user.tag} — ID:${user.id}`)
+        .setImage(bannerUrl)
+        .setColor(EMBED_COLOR);
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch {
+      await interaction.editReply("Kullanıcı bulunamadı veya ID geç
