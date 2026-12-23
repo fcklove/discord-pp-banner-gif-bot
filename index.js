@@ -360,3 +360,34 @@ client.on("interactionCreate", async (interaction) => {
         content: "Geçerli bir kullanıcı seç veya ID gir.",
         ephemeral: true,
       });
+    }
+    await interaction.deferReply();
+    try {
+      const payload = await buildAvatarHistoryPayload(userId);
+      await interaction.editReply(payload);
+    } catch {
+      await interaction.editReply("Kullanıcı bulunamadı.");
+    }
+  }
+});
+
+client.on("userUpdate", async (oldUser, newUser) => {
+  const oldUrl = oldUser.displayAvatarURL({ size: 512, extension: "png" });
+  const newUrl = newUser.displayAvatarURL({ size: 512, extension: "png" });
+  if (oldUrl !== newUrl) {
+    await recordAvatarChange(newUser.id, oldUrl, Date.now());
+  }
+});
+
+client.login(TOKEN);
+
+const PORT = process.env.PORT || 3000;
+
+http
+  .createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Bot aktif");
+  })
+  .listen(PORT, () => {
+    console.log(`HTTP sunucusu ${PORT} portunda çalışıyor.`);
+  });
