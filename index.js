@@ -157,7 +157,7 @@ async function fetchMemberIfAvailable(interaction, userId) {
 async function buildAvatarHistoryPayload(targetId) {
   const user = await client.users.fetch(targetId, { force: true });
   const currentUrl = user.displayAvatarURL({ size: 512, extension: "png" });
-  const history = getUserAvatarHistory(user.id);
+  const history = await getUserAvatarHistory(user.id);
 
   const png = await renderAvatarHistoryCard({
     username: user.username,
@@ -205,7 +205,7 @@ client.on("interactionCreate", async (interaction) => {
     }
 
     if (action === "dl") {
-      const history = getUserAvatarHistory(targetId);
+      const history = await getUserAvatarHistory(targetId);
       if (!history.length) {
         return interaction.reply({
           content: "Bu kullanıcı için kayıtlı geçmiş avatar bulunmuyor.",
@@ -291,101 +291,4 @@ client.on("interactionCreate", async (interaction) => {
 
       if (source === "guild") {
         if (!guildBanner) {
-          return interaction.editReply(
-            `**${user.tag}** kullanıcısının bu sunucuda özel banner'ı yok.`
-          );
-        }
-        bannerUrl = guildBanner;
-      } else if (source === "auto" && guildBanner) {
-        bannerUrl = guildBanner;
-      }
-
-      if (!bannerUrl) {
-        return interaction.editReply(
-          `**${user.tag}** kullanıcısının banner'ı bulunmuyor.`
-        );
-      }
-
-      const embed = new EmbedBuilder()
-        .setTitle(`${user.tag} — ID:${user.id}`)
-        .setImage(bannerUrl)
-        .setColor(EMBED_COLOR);
-
-      await interaction.editReply({ embeds: [embed] });
-    } catch {
-      await interaction.editReply("Kullanıcı bulunamadı veya ID geçersiz.");
-    }
-  }
-
-  if (interaction.commandName === "gif") {
-    const attachment = interaction.options.getAttachment("gorsel", true);
-    const rawName = interaction.options.getString("dosya_adi", true);
-
-    if (!attachment.contentType?.startsWith("image/")) {
-      return interaction.reply({
-        content: "Lütfen geçerli bir görsel dosyası seç.",
-        ephemeral: true,
-      });
-    }
-
-    await interaction.deferReply();
-
-    try {
-      const res = await fetch(attachment.url);
-      if (!res.ok) throw new Error("Görsel indirilemedi");
-      const inputBuffer = Buffer.from(await res.arrayBuffer());
-
-      const gifBuffer = await sharp(inputBuffer, { animated: true })
-        .gif({ loop: 0 })
-        .toBuffer();
-
-      const fileName = `${sanitizeFileName(rawName)}.gif`;
-      const file = new AttachmentBuilder(gifBuffer, { name: fileName });
-
-      await interaction.editReply({
-        content: `Hazır: \`${fileName}\``,
-        files: [file],
-      });
-    } catch {
-      await interaction.editReply("Görsel GIF formatına çevrilirken hata oluştu.");
-    }
-  }
-
-  if (interaction.commandName === "avatar-history") {
-    const userId = resolveTargetUserId(interaction);
-    if (!userId) {
-      return interaction.reply({
-        content: "Geçerli bir kullanıcı seç veya ID gir.",
-        ephemeral: true,
-      });
-    }
-    await interaction.deferReply();
-    try {
-      const payload = await buildAvatarHistoryPayload(userId);
-      await interaction.editReply(payload);
-    } catch {
-      await interaction.editReply("Kullanıcı bulunamadı.");
-    }
-  }
-});
-
-client.on("userUpdate", (oldUser, newUser) => {
-  const oldUrl = oldUser.displayAvatarURL({ size: 512, extension: "png" });
-  const newUrl = newUser.displayAvatarURL({ size: 512, extension: "png" });
-  if (oldUrl !== newUrl) {
-    recordAvatarChange(newUser.id, oldUrl, Date.now());
-  }
-});
-
-client.login(TOKEN);
-
-const PORT = process.env.PORT || 3000;
-
-http
-  .createServer((req, res) => {
-    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Bot aktif");
-  })
-  .listen(PORT, () => {
-    console.log(`HTTP sunucusu ${PORT} portunda çalışıyor.`);
-  });
+          
