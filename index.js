@@ -6,11 +6,19 @@ import {
   SlashCommandBuilder,
   EmbedBuilder,
   AttachmentBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   InteractionContextType,
   ApplicationIntegrationType,
 } from "discord.js";
 import sharp from "sharp";
 import http from "node:http";
+import {
+  recordAvatarChange,
+  getUserAvatarHistory,
+  renderAvatarHistoryCard,
+} from "./avatar-history.js";
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
@@ -86,6 +94,23 @@ const commands = [
     )
     .setContexts(CONTEXTS)
     .setIntegrationTypes(INTEGRATION_TYPES),
+  new SlashCommandBuilder()
+    .setName("avatar-history")
+    .setDescription("Kullanıcının avatar geçmişi kartını gösterir")
+    .addUserOption((opt) =>
+      opt
+        .setName("kullanici")
+        .setDescription("@etiket ile seç (boşsa kendin)")
+        .setRequired(false)
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName("kullanici_id")
+        .setDescription("Alternatif: kullanıcı ID veya <@ID>")
+        .setRequired(false)
+    )
+    .setContexts(CONTEXTS)
+    .setIntegrationTypes(INTEGRATION_TYPES),
 ].map((c) => c.toJSON());
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -129,7 +154,75 @@ async function fetchMemberIfAvailable(interaction, userId) {
   }
 }
 
+async function buildAvatarHistoryPayload(targetId) {
+  const user = await client.users.fetch(targetId, { force: true });
+  const currentUrl = user.displayAvatarURL({ size: 512, extension: "png" });
+  const history = getUserAvatarHistory(user.id);
+
+  const png = await renderAvatarHistoryCard({
+    username: user.username,
+    userId: user.id,
+    currentAvatarUrl: currentUrl,
+    historyEntries: history,
+  });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`avhist:dl:${user.id}`)
+      .setLabel("Görselleri İndir")
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`avhist:refresh:${user.id}`)
+      .setLabel("Yenile")
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return {
+    content: `**@${user.username}** · ID: \`${user.id}\``,
+    files: [
+      new AttachmentBuilder(png, { name: `avatar-history-${user.id}.png` }),
+    ],
+    components: [row],
+  };
+}
+
 client.on("interactionCreate", async (interaction) => {
+  if (interaction.isButton() && interaction.customId.startsWith("avhist:")) {
+    const [, action, targetId] = interaction.customId.split(":");
+
+    if (action === "refresh") {
+      await interaction.deferUpdate();
+      try {
+        const payload = await buildAvatarHistoryPayload(targetId);
+        await interaction.editReply(payload);
+      } catch {
+        await interaction.followUp({
+          content: "Geçmiş yenilenemedi.",
+          ephemeral: true,
+        });
+      }
+      return;
+    }
+
+    if (action === "dl") {
+      const history = getUserAvatarHistory(targetId);
+      if (!history.length) {
+        return interaction.reply({
+          content: "Bu kullanıcı için kayıtlı geçmiş avatar bulunmuyor.",
+          ephemeral: true,
+        });
+      }
+      const links = history
+        .slice(0, 5)
+        .map((item, i) => `#${i + 1}: ${item.url}`)
+        .join("\n");
+      return interaction.reply({
+        content: `Kayıtlı avatar bağlantıları:\n${links}`,
+        ephemeral: true,
+      });
+    }
+  }
+
   if (!interaction.isChatInputCommand()) return;
 
   if (interaction.commandName === "pp") {
@@ -256,6 +349,31 @@ client.on("interactionCreate", async (interaction) => {
     } catch {
       await interaction.editReply("Görsel GIF formatına çevrilirken hata oluştu.");
     }
+  }
+
+  if (interaction.commandName === "avatar-history") {
+    const userId = resolveTargetUserId(interaction);
+    if (!userId) {
+      return interaction.reply({
+        content: "Geçerli bir kullanıcı seç veya ID gir.",
+        ephemeral: true,
+      });
+    }
+    await interaction.deferReply();
+    try {
+      const payload = await buildAvatarHistoryPayload(userId);
+      await interaction.editReply(payload);
+    } catch {
+      await interaction.editReply("Kullanıcı bulunamadı.");
+    }
+  }
+});
+
+client.on("userUpdate", (oldUser, newUser) => {
+  const oldUrl = oldUser.displayAvatarURL({ size: 512, extension: "png" });
+  const newUrl = newUser.displayAvatarURL({ size: 512, extension: "png" });
+  if (oldUrl !== newUrl) {
+    recordAvatarChange(newUser.id, oldUrl, Date.now());
   }
 });
 
